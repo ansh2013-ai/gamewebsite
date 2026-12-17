@@ -12,6 +12,28 @@ do $$ begin
 exception when duplicate_object then null;
 end $$;
 
+-- Private admin and email-block records. Only Edge Functions use the service role to read/write these tables.
+create table if not exists public._blocked_emails (
+  email text primary key,
+  blocked_at timestamptz not null default now()
+);
+create table if not exists public._admin_sessions (
+  token_hash text primary key,
+  expires_at timestamptz not null
+);
+create table if not exists public._admin_login_attempts (
+  ip text primary key,
+  window_started timestamptz not null,
+  attempts integer not null default 0 check (attempts between 0 and 8)
+);
+alter table public._blocked_emails enable row level security;
+alter table public._admin_sessions enable row level security;
+alter table public._admin_login_attempts enable row level security;
+revoke all on public._blocked_emails, public._admin_sessions, public._admin_login_attempts from anon, authenticated;
+grant all on public._blocked_emails, public._admin_sessions, public._admin_login_attempts to service_role;
+revoke insert on public.viwer_comed from anon, authenticated;
+grant all on public.viwer_comed to service_role;
+
 -- Public story images, capped at 8 MB and limited to common image formats.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('story-images', 'story-images', true, 8388608, array['image/jpeg','image/png','image/webp','image/gif'])
