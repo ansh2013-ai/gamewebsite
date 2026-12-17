@@ -1,17 +1,59 @@
--- Campfire sign-in log. Visitors can add a sign-in; only project owners can read it in Supabase.
+-- Campfire sign-in log. Owners can read these records in Supabase.
 create table if not exists public.viwer_comed (
   id uuid primary key default gen_random_uuid(),
   email text not null check (char_length(email) between 3 and 320 and position('@' in email) > 1),
   name text not null check (char_length(trim(name)) between 1 and 24),
   created_at timestamptz not null default now()
 );
-
 alter table public.viwer_comed enable row level security;
 grant insert on public.viwer_comed to anon;
-
 do $$ begin
-  create policy "Visitors can record sign-ins"
-    on public.viwer_comed for insert to anon
-    with check (true);
+  create policy "Visitors can record sign-ins" on public.viwer_comed for insert to anon with check (true);
 exception when duplicate_object then null;
 end $$;
+
+-- Public story images, capped at 8 MB and limited to common image formats.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('story-images', 'story-images', true, 8388608, array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create table if not exists public.stories (
+  id uuid primary key default gen_random_uuid(),
+  author_name text not null check (char_length(trim(author_name)) between 1 and 24),
+  caption text not null check (char_length(trim(caption)) between 1 and 180),
+  image_path text not null unique,
+  delete_token text not null check (char_length(delete_token) >= 40),
+  created_at timestamptz not null default now()
+);
+alter table public.stories enable row level security;
+revoke all on public.stories from anon, authenticated;
+grant select (id, author_name, caption, image_path, created_at) on public.stories to anon, authenticated;
+grant insert (author_name, caption, image_path, delete_token) on public.stories to anon, authenticated;
+do $$ begin
+  create policy "Anyone can read stories" on public.stories for select to anon, authenticated using (true);
+exception when duplicate_object then null;
+end $$;
+do $$ begin
+  create policy "Anyone can publish stories" on public.stories for insert to anon, authenticated
+    with check (char_length(trim(author_name)) between 1 and 24 and char_length(trim(caption)) between 1 and 180 and char_length(delete_token) >= 40);
+exception when duplicate_object then null;
+end $$;
+do $$ begin
+  create policy "Anyone can upload story images" on storage.objects for insert to anon, authenticated with check (bucket_id = 'story-images');
+exception when duplicate_object then null;
+end $$;
+
+-- Delete requires the high-entropy token saved only on the posting device.
+create or replace function public.delete_story(p_story_id uuid, p_delete_token text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare v_image_path text;
+begin
+  select image_path into v_image_path from public.stories where id = p_story_id and delete_token = p_delete_token;
+  if v_image_path is null then return false; end if;
+  delete from storage.objects where bucket_id = 'story-images' and name = v_image_path;
+  delete from public.stories where id = p_story_id;
+  return true;
+end;
+$$;
+revoke all on function public.delete_story(uuid, text) from public;
+grant execute on function public.delete_story(uuid, text) to anon, authenticated;
