@@ -43,17 +43,4 @@ do $$ begin
 exception when duplicate_object then null;
 end $$;
 
--- Delete requires the high-entropy token saved only on the posting device.
-create or replace function public.delete_story(p_story_id uuid, p_delete_token text)
-returns boolean language plpgsql security definer set search_path = '' as $$
-declare v_image_path text;
-begin
-  select image_path into v_image_path from public.stories where id = p_story_id and delete_token = p_delete_token;
-  if v_image_path is null then return false; end if;
-  delete from storage.objects where bucket_id = 'story-images' and name = v_image_path;
-  delete from public.stories where id = p_story_id;
-  return true;
-end;
-$$;
-revoke all on function public.delete_story(uuid, text) from public;
-grant execute on function public.delete_story(uuid, text) to anon, authenticated;
+-- The delete-story Supabase Edge Function verifies the private token, deletes the image through the Storage API, then removes the story row.
