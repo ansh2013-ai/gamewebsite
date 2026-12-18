@@ -3,8 +3,14 @@ create table if not exists public.viwer_comed (
   id uuid primary key default gen_random_uuid(),
   email text not null check (char_length(email) between 3 and 320 and position('@' in email) > 1),
   name text not null check (char_length(trim(name)) between 1 and 24),
+  auth_user_id uuid unique references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
+alter table public.viwer_comed add column if not exists auth_user_id uuid references auth.users(id) on delete cascade;
+update public.viwer_comed set email = lower(trim(email));
+create unique index if not exists viwer_comed_email_unique on public.viwer_comed (email);
+create unique index if not exists viwer_comed_email_lower_unique on public.viwer_comed (lower(trim(email)));
+create unique index if not exists viwer_comed_auth_user_unique on public.viwer_comed (auth_user_id) where auth_user_id is not null;
 alter table public.viwer_comed enable row level security;
 grant insert on public.viwer_comed to anon;
 do $$ begin
@@ -70,8 +76,10 @@ create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   author_name text not null check (char_length(trim(author_name)) between 1 and 24),
   body text not null check (char_length(trim(body)) between 1 and 500),
+  user_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+alter table public.messages add column if not exists user_id uuid references auth.users(id) on delete set null;
 alter table public.messages enable row level security;
 revoke all on public.messages from anon, authenticated;
 grant select (id, author_name, body, created_at) on public.messages to anon, authenticated;
