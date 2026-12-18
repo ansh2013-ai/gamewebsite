@@ -45,7 +45,7 @@
     const MEMBER_KEY='campfire_member', ADMIN_KEY='campfire_admin_session';
     const $=id=>document.getElementById(id), backdrop=$('modalBackdrop'), modalBody=$('modalBody'), modalNotice=$('modalNotice');
     let liveChannel=null, messageIds=new Set();
-    function member(){try{return JSON.parse(localStorage.getItem(MEMBER_KEY)||'null')}catch{return null}}
+    function member(){try{const m=JSON.parse(localStorage.getItem(MEMBER_KEY)||'null');if(!m||!m.email)return null;if(!m.name&&m.game){m.name=m.game;localStorage.setItem(MEMBER_KEY,JSON.stringify(m))}return m.name?m:null}catch{return null}}
     function showNotice(message){modalNotice.textContent=message;modalNotice.className='notice show'}
     function hideModal(){$('modalBackdrop').classList.remove('open')}
     function openSignIn(){ $('modalTitle').textContent='Sign in';$('modalDesc').textContent='Enter your email and game name.';modalNotice.className='notice';modalBody.innerHTML='<label class="field" for="emailInput">EMAIL</label><input id="emailInput" type="email" autocomplete="email" placeholder="you@example.com"><label class="field" for="gameInput">GAME NAME</label><input id="gameInput" type="text" maxlength="24" autocomplete="nickname" placeholder="Your squad name"><button class="primary" id="signInSubmit">Sign in ↗</button>'; $('modalBackdrop').classList.add('open');$('signInSubmit').onclick=signIn;$('emailInput').focus() }
