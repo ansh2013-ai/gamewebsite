@@ -65,4 +65,24 @@ do $$ begin
 exception when duplicate_object then null;
 end $$;
 
+-- Member chat messages. Messages are read through the app and inserted only by the member-access Edge Function.
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  author_name text not null check (char_length(trim(author_name)) between 1 and 24),
+  body text not null check (char_length(trim(body)) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+alter table public.messages enable row level security;
+revoke all on public.messages from anon, authenticated;
+grant select (id, author_name, body, created_at) on public.messages to anon, authenticated;
+grant all on public.messages to service_role;
+do $$ begin
+  create policy "Anyone can read squad messages" on public.messages for select to anon, authenticated using (true);
+exception when duplicate_object then null;
+end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.messages;
+exception when duplicate_object then null;
+end $$;
+
 -- The delete-story Supabase Edge Function verifies the private token, deletes the image through the Storage API, then removes the story row.
